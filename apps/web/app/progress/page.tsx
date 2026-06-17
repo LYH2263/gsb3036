@@ -2,41 +2,111 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, FileText, Flame, Percent, RefreshCw, BookOpen, Trophy } from 'lucide-react';
+import type { StreakOverviewDto, StatsOverviewDto } from '@lexigram/shared';
 
 import { AppShell } from '../../components/app-shell';
 import { apiRequest } from '../../lib/api';
 import { formatPercent } from '../../lib/helpers';
 import { useRequireAuth } from '../../lib/auth';
 
-interface StatsOverview {
-  todayReviewCount: number;
-  todayNewWords: number;
-  vocabularyTotal: number;
-  totalReviews: number;
-  grammarAttempts: number;
-  grammarCorrectRate: number;
-  streakDays: number;
-  achievements: Array<{ code: string; title: string; description: string }>;
+function getUserTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return 'UTC';
+  }
+}
+
+function getWeekdayLabel(dateStr: string): string {
+  const date = new Date(dateStr + 'T00:00:00');
+  const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  return weekdays[date.getDay()];
+}
+
+function formatShortDate(dateStr: string): string {
+  const parts = dateStr.split('-');
+  return `${parts[1]}/${parts[2]}`;
 }
 
 export default function ProgressPage() {
   const { ready } = useRequireAuth();
+  const timezone = getUserTimezone();
 
   const statsQuery = useQuery({
-    queryKey: ['stats-overview'],
-    queryFn: () => apiRequest<StatsOverview>('/stats/overview'),
+    queryKey: ['stats', 'overview', timezone],
+    queryFn: () =>
+      apiRequest<StatsOverviewDto>(`/stats/overview?timezone=${encodeURIComponent(timezone)}`),
+    enabled: ready
+  });
+
+  const streakQuery = useQuery({
+    queryKey: ['stats', 'streak', timezone],
+    queryFn: () =>
+      apiRequest<StreakOverviewDto>(`/stats/streak?timezone=${encodeURIComponent(timezone)}`),
     enabled: ready
   });
 
   const stats = statsQuery.data;
+  const streak = streakQuery.data;
 
   return (
     <AppShell title="进度与成就">
       <div className="space-y-5" data-testid="progress-page">
-        {statsQuery.isLoading ? (
+        {(statsQuery.isLoading || streakQuery.isLoading) ? (
           <div className="status-neutral" data-testid="progress-loading">
             加载中...
           </div>
+        ) : null}
+
+        {streak ? (
+          <section className="card bg-white/95 space-y-4" data-testid="progress-streak-section">
+            <div className="flex items-center justify-between">
+              <h2 className="section-title mb-0">
+                <Flame className="h-4 w-4 text-orange-500" aria-hidden="true" />
+                连续打卡
+              </h2>
+              <div className="text-right">
+                <p className="text-2xl font-bold text-orange-500" data-testid="streak-count">
+                  {streak.currentStreak}
+                </p>
+                <p className="text-xs text-slate-500">连续天数</p>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-end gap-1 sm:gap-2" data-testid="streak-dots">
+              {streak.last7Days.map((day, index) => (
+                <div
+                  key={day.date}
+                  className="flex flex-col items-center gap-1.5 flex-1"
+                  data-testid={`streak-day-${index}`}
+                >
+                  <p className="text-xs text-slate-500">{getWeekdayLabel(day.date)}</p>
+                  <div
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-colors ${
+                      day.checkedIn
+                        ? 'bg-orange-500 text-white'
+                        : 'bg-slate-100 text-slate-400'
+                    }`}
+                    data-testid={`streak-dot-${index}`}
+                    aria-label={day.checkedIn ? '已打卡' : '未打卡'}
+                  >
+                    {day.checkedIn ? (
+                      <Flame className="h-4 w-4 sm:h-5 sm:w-5" />
+                    ) : (
+                      <span className="text-xs">{formatShortDate(day.date).slice(3)}</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400">{formatShortDate(day.date)}</p>
+                </div>
+              ))}
+            </div>
+
+            {streak.lastCheckInDate ? (
+              <p className="text-xs text-slate-500 text-center">
+                上次打卡：{streak.lastCheckInDate}
+              </p>
+            ) : null}
+          </section>
         ) : null}
 
         {stats ? (

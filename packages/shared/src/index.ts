@@ -62,6 +62,17 @@ export interface AchievementDto {
   description: string;
 }
 
+export interface StreakDayDto {
+  date: string;
+  checkedIn: boolean;
+}
+
+export interface StreakOverviewDto {
+  currentStreak: number;
+  last7Days: StreakDayDto[];
+  lastCheckInDate: string | null;
+}
+
 export interface StatsOverviewDto {
   todayReviewCount: number;
   todayNewWords: number;
