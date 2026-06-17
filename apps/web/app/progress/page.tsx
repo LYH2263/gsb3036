@@ -3,20 +3,24 @@
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, FileText, Flame, Percent, RefreshCw, BookOpen, Trophy } from 'lucide-react';
 
+import type { StatsOverviewDto, StreakDto } from '@lexigram/shared';
+
 import { AppShell } from '../../components/app-shell';
 import { apiRequest } from '../../lib/api';
 import { formatPercent } from '../../lib/helpers';
 import { useRequireAuth } from '../../lib/auth';
+import { useStreak } from '../../lib/use-streak';
 
-interface StatsOverview {
-  todayReviewCount: number;
-  todayNewWords: number;
-  vocabularyTotal: number;
-  totalReviews: number;
-  grammarAttempts: number;
-  grammarCorrectRate: number;
-  streakDays: number;
-  achievements: Array<{ code: string; title: string; description: string }>;
+const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
+
+function formatDayLabel(dateStr: string): string {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  return `周${WEEKDAY_LABELS[d.getUTCDay()]}`;
+}
+
+function formatShortDate(dateStr: string): string {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 }
 
 export default function ProgressPage() {
@@ -24,11 +28,14 @@ export default function ProgressPage() {
 
   const statsQuery = useQuery({
     queryKey: ['stats-overview'],
-    queryFn: () => apiRequest<StatsOverview>('/stats/overview'),
+    queryFn: () => apiRequest<StatsOverviewDto>('/stats/overview'),
     enabled: ready
   });
 
+  const streakQuery = useStreak(ready);
+
   const stats = statsQuery.data;
+  const streak = streakQuery.data;
 
   return (
     <AppShell title="进度与成就">
@@ -86,6 +93,46 @@ export default function ProgressPage() {
                   {stats.todayReviewCount} / {stats.todayNewWords}
                 </p>
               </div>
+            </section>
+
+            <section className="card space-y-4 bg-white/95" data-testid="progress-streak">
+              <h2 className="section-title">
+                <Flame className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                连续打卡
+              </h2>
+              {streak ? (
+                <div className="space-y-3">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-3xl font-bold tracking-tight text-slate-900" data-testid="streak-count">
+                      {streak.streakDays}
+                    </span>
+                    <span className="text-sm text-slate-500">天连续学习</span>
+                  </div>
+                  <div className="flex items-end gap-2" data-testid="streak-dots">
+                    {streak.days.map((day) => (
+                      <div key={day.date} className="flex flex-col items-center gap-1">
+                        <span className="text-[10px] text-slate-400">{formatDayLabel(day.date)}</span>
+                        <span
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium transition-colors ${
+                            day.checkedIn
+                              ? 'bg-brand-500 text-white'
+                              : 'bg-slate-100 text-slate-400'
+                          }`}
+                          data-testid={`streak-dot-${day.date}`}
+                          aria-label={`${formatShortDate(day.date)} ${day.checkedIn ? '已打卡' : '未打卡'}`}
+                        >
+                          {day.checkedIn ? '✓' : ''}
+                        </span>
+                        <span className="text-[10px] text-slate-400">{formatShortDate(day.date)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="status-neutral" data-testid="streak-loading">
+                  加载中...
+                </div>
+              )}
             </section>
 
             <section className="card space-y-3 bg-white/95" data-testid="progress-achievements">

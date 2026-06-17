@@ -62,6 +62,16 @@ export interface AchievementDto {
   description: string;
 }
 
+export interface StreakDayDotDto {
+  date: string;
+  checkedIn: boolean;
+}
+
+export interface StreakDto {
+  streakDays: number;
+  days: StreakDayDotDto[];
+}
+
 export interface StatsOverviewDto {
   todayReviewCount: number;
   todayNewWords: number;

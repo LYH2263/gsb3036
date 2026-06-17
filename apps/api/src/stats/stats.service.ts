@@ -1,10 +1,91 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class StatsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private toLocalDayKey(utcDate: Date, timezone: string): string {
+    const formatter = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    });
+    return formatter.format(utcDate);
+  }
+
+  private getTodayInTimezone(timezone: string): string {
+    return this.toLocalDayKey(new Date(), timezone);
+  }
+
+  private shiftDay(dayKey: string, offset: number): string {
+    const d = new Date(dayKey + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + offset);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${dd}`;
+  }
+
+  async getStreak(userId: string, timezone: string) {
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: timezone });
+    } catch {
+      throw new BadRequestException({
+        message: '时区参数无效',
+        errorCode: 'INVALID_TIMEZONE'
+      });
+    }
+
+    const todayKey = this.getTodayInTimezone(timezone);
+    const windowStart = this.shiftDay(todayKey, -6);
+
+    const [reviewEvents, attempts, addedWords] = await Promise.all([
+      this.prisma.userWordReviewEvent.findMany({
+        where: {
+          userId,
+          reviewedAt: { gte: new Date(windowStart + 'T00:00:00Z') }
+        },
+        select: { reviewedAt: true }
+      }),
+      this.prisma.grammarAttempt.findMany({
+        where: {
+          userId,
+          createdAt: { gte: new Date(windowStart + 'T00:00:00Z') }
+        },
+        select: { createdAt: true }
+      }),
+      this.prisma.userWordProgress.findMany({
+        where: {
+          userId,
+          createdAt: { gte: new Date(windowStart + 'T00:00:00Z') }
+        },
+        select: { createdAt: true }
+      })
+    ]);
+
+    const daySet = new Set<string>();
+    reviewEvents.forEach((item) => daySet.add(this.toLocalDayKey(item.reviewedAt, timezone)));
+    attempts.forEach((item) => daySet.add(this.toLocalDayKey(item.createdAt, timezone)));
+    addedWords.forEach((item) => daySet.add(this.toLocalDayKey(item.createdAt, timezone)));
+
+    const days: Array<{ date: string; checkedIn: boolean }> = [];
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = this.shiftDay(todayKey, -i);
+      days.push({ date: d, checkedIn: daySet.has(d) });
+    }
+
+    let streakDays = 0;
+    let cursor = todayKey;
+    while (daySet.has(cursor)) {
+      streakDays += 1;
+      cursor = this.shiftDay(cursor, -1);
+    }
+
+    return { streakDays, days };
+  }
 
   async getOverview(userId: string) {
     const now = new Date();
