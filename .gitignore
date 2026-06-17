@@ -1,0 +1,18 @@
+node_modules
+.pnpm-store
+.next
+dist
+coverage
+.env
+.env.*
+!.env.example
+prisma/dev.db
+apps/api/prisma/dev.db
+apps/api/prisma/dev.db-journal
+playwright-report
+e2e-report
+test-results
+
+# 本地笔记与对话记录
+题目.md
+对话/
