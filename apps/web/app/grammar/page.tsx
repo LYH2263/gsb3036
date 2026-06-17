@@ -144,6 +144,7 @@ export default function GrammarPage() {
         setSubmitMessage('提交成功');
       }
       void queryClient.invalidateQueries({ queryKey: ['stats-overview'] });
+      void queryClient.invalidateQueries({ queryKey: ['streak'] });
     }
   });
 
@@ -162,6 +163,7 @@ export default function GrammarPage() {
         <SyncButton
           onSynced={() => {
             void queryClient.invalidateQueries({ queryKey: ['stats-overview'] });
+            void queryClient.invalidateQueries({ queryKey: ['streak'] });
           }}
         />
 

@@ -163,6 +163,7 @@ export default function VocabularyPage() {
       setNotice(result.queued ? '当前离线，复习记录已加入待同步队列' : '复习结果已提交');
       void queryClient.invalidateQueries({ queryKey: ['today-reviews'] });
       void queryClient.invalidateQueries({ queryKey: ['stats-overview'] });
+      void queryClient.invalidateQueries({ queryKey: ['streak'] });
     }
   });
 
@@ -216,6 +217,7 @@ export default function VocabularyPage() {
             setDismissedReviewIds([]);
             void queryClient.invalidateQueries({ queryKey: ['today-reviews'] });
             void queryClient.invalidateQueries({ queryKey: ['stats-overview'] });
+            void queryClient.invalidateQueries({ queryKey: ['streak'] });
           }}
         />
 

@@ -1,6 +1,65 @@
 import { Injectable } from '@nestjs/common';
 
+import { StreakDto } from '@lexigram/shared';
+
 import { PrismaService } from '../prisma/prisma.service';
+
+function isValidIanaTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function toDateKey(date: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+
+  const year = parts.find((p) => p.type === 'year')?.value;
+  const month = parts.find((p) => p.type === 'month')?.value;
+  const day = parts.find((p) => p.type === 'day')?.value;
+
+  return `${year}-${month}-${day}`;
+}
+
+function getStartOfDay(dateKey: string, timeZone: string): Date {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const utcDate = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+
+  const offsetParts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    timeZoneName: 'shortOffset'
+  }).formatToParts(utcDate);
+  const offsetStr = offsetParts.find((p) => p.type === 'timeZoneName')?.value ?? 'GMT';
+
+  const match = offsetStr.match(/GMT([+-]?)(\d+)(?::(\d+))?/);
+  if (!match) {
+    return utcDate;
+  }
+
+  const sign = match[1] === '-' ? -1 : 1;
+  const offsetHours = Number(match[2]);
+  const offsetMinutes = match[3] ? Number(match[3]) : 0;
+  const offsetMs = sign * (offsetHours * 60 + offsetMinutes) * 60 * 1000;
+
+  return new Date(utcDate.getTime() - offsetMs);
+}
+
+function addDays(dateKey: string, days: number): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  d.setUTCDate(d.getUTCDate() + days);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${dd}`;
+}
 
 @Injectable()
 export class StatsService {
@@ -96,6 +155,72 @@ export class StatsService {
       grammarCorrectRate,
       streakDays,
       achievements
+    };
+  }
+
+  async getStreak(userId: string, timeZone: string): Promise<StreakDto> {
+    if (!isValidIanaTimeZone(timeZone)) {
+      throw new Error('无效的时区');
+    }
+
+    const todayKey = toDateKey(new Date(), timeZone);
+    const thirtyDaysAgoKey = addDays(todayKey, -30);
+    const rangeStart = getStartOfDay(thirtyDaysAgoKey, timeZone);
+    const tomorrowKey = addDays(todayKey, 1);
+    const rangeEnd = getStartOfDay(tomorrowKey, timeZone);
+
+    const [reviewEvents, grammarAttempts] = await Promise.all([
+      this.prisma.userWordReviewEvent.findMany({
+        where: {
+          userId,
+          reviewedAt: {
+            gte: rangeStart,
+            lt: rangeEnd
+          }
+        },
+        select: { reviewedAt: true }
+      }),
+      this.prisma.grammarAttempt.findMany({
+        where: {
+          userId,
+          createdAt: {
+            gte: rangeStart,
+            lt: rangeEnd
+          }
+        },
+        select: { createdAt: true }
+      })
+    ]);
+
+    const checkedInDays = new Set<string>();
+
+    reviewEvents.forEach((item) => {
+      checkedInDays.add(toDateKey(item.reviewedAt, timeZone));
+    });
+    grammarAttempts.forEach((item) => {
+      checkedInDays.add(toDateKey(item.createdAt, timeZone));
+    });
+
+    let currentStreak = 0;
+    let cursor = todayKey;
+
+    while (checkedInDays.has(cursor)) {
+      currentStreak += 1;
+      cursor = addDays(cursor, -1);
+    }
+
+    const last7Days: Array<{ date: string; checkedIn: boolean }> = [];
+    for (let i = 6; i >= 0; i--) {
+      const dateKey = addDays(todayKey, -i);
+      last7Days.push({
+        date: dateKey,
+        checkedIn: checkedInDays.has(dateKey)
+      });
+    }
+
+    return {
+      currentStreak,
+      last7Days
     };
   }
 
