@@ -25,7 +25,7 @@ export default function DashboardPage() {
   const { ready } = useRequireAuth();
 
   const statsQuery = useQuery({
-    queryKey: ['stats-overview'],
+    queryKey: ['stats', 'overview'],
     queryFn: () => apiRequest<StatsOverview>('/stats/overview'),
     enabled: ready
   });
@@ -37,7 +37,7 @@ export default function DashboardPage() {
       <div className="space-y-5" data-testid="dashboard-page">
         <SyncButton
           onSynced={() => {
-            void queryClient.invalidateQueries({ queryKey: ['stats-overview'] });
+            void queryClient.invalidateQueries({ queryKey: ['stats'] });
           }}
         />
 

@@ -143,7 +143,7 @@ export default function GrammarPage() {
         setResult(payload.response ?? null);
         setSubmitMessage('提交成功');
       }
-      void queryClient.invalidateQueries({ queryKey: ['stats-overview'] });
+      void queryClient.invalidateQueries({ queryKey: ['stats'] });
     }
   });
 
@@ -161,7 +161,7 @@ export default function GrammarPage() {
       <div className="space-y-5" data-testid="grammar-page">
         <SyncButton
           onSynced={() => {
-            void queryClient.invalidateQueries({ queryKey: ['stats-overview'] });
+            void queryClient.invalidateQueries({ queryKey: ['stats'] });
           }}
         />
 
