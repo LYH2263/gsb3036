@@ -38,6 +38,7 @@ export default function DashboardPage() {
         <SyncButton
           onSynced={() => {
             void queryClient.invalidateQueries({ queryKey: ['stats-overview'] });
+            void queryClient.invalidateQueries({ queryKey: ['streak'] });
           }}
         />
 

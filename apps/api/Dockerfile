@@ -24,11 +24,13 @@ ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 ENV NODE_ENV=production
 
+RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 WORKDIR /app
 
 COPY --from=builder /app /app
+RUN chmod +x apps/api/docker-entrypoint.sh
 
 EXPOSE 4000
 
-CMD ["sh", "-c", "pnpm --filter @lexigram/api prisma:migrate && pnpm --filter @lexigram/api prisma:seed && pnpm --filter @lexigram/api start"]
+CMD ["apps/api/docker-entrypoint.sh"]

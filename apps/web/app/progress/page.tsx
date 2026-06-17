@@ -19,8 +19,33 @@ interface StatsOverview {
   achievements: Array<{ code: string; title: string; description: string }>;
 }
 
+interface StreakDay {
+  date: string;
+  checkedIn: boolean;
+}
+
+interface StreakData {
+  currentStreak: number;
+  last7Days: StreakDay[];
+}
+
+function getUserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+function formatWeekday(dateStr: string): string {
+  const date = new Date(dateStr + 'T00:00:00');
+  const days = ['日', '一', '二', '三', '四', '五', '六'];
+  return days[date.getDay()];
+}
+
 export default function ProgressPage() {
   const { ready } = useRequireAuth();
+  const timeZone = getUserTimeZone();
 
   const statsQuery = useQuery({
     queryKey: ['stats-overview'],
@@ -28,7 +53,15 @@ export default function ProgressPage() {
     enabled: ready
   });
 
+  const streakQuery = useQuery({
+    queryKey: ['streak', timeZone],
+    queryFn: () =>
+      apiRequest<StreakData>(`/stats/streak?timezone=${encodeURIComponent(timeZone)}`),
+    enabled: ready
+  });
+
   const stats = statsQuery.data;
+  const streak = streakQuery.data;
 
   return (
     <AppShell title="进度与成就">
@@ -85,6 +118,54 @@ export default function ProgressPage() {
                 <p className="stat-value">
                   {stats.todayReviewCount} / {stats.todayNewWords}
                 </p>
+              </div>
+            </section>
+
+            <section className="card bg-white/95" data-testid="progress-streak-section">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="section-title mb-1">
+                    <Flame className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                    连续打卡
+                  </h2>
+                  <p className="text-sm text-slate-500">每日完成复习或语法练习即打卡</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-3xl font-bold text-brand-600" data-testid="streak-count">
+                    {streak?.currentStreak ?? 0}
+                  </p>
+                  <p className="text-xs text-slate-500">连续天数</p>
+                </div>
+              </div>
+              <div className="mt-4 flex items-end justify-between gap-1" data-testid="streak-dots">
+                {streak?.last7Days.map((day, index) => {
+                  const isToday = index === streak.last7Days.length - 1;
+                  return (
+                    <div
+                      key={day.date}
+                      className="flex flex-1 flex-col items-center gap-2"
+                      data-testid={`streak-dot-${index}`}
+                    >
+                      <span className="text-xs text-slate-400">{formatWeekday(day.date)}</span>
+                      <div
+                        className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+                        day.checkedIn
+                          ? 'bg-brand-500 text-white'
+                          : 'bg-slate-100 text-slate-300'
+                      } ${isToday ? 'ring-2 ring-brand-300 ring-offset-1' : ''}`}
+                      >
+                        {day.checkedIn ? (
+                          <svg
+                            viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
+                            className="h-4 w-4"
+                          >
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
 
