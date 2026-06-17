@@ -73,6 +73,16 @@ export interface StatsOverviewDto {
   achievements: AchievementDto[];
 }
 
+export interface CheckInDayDto {
+  date: string;
+  checkedIn: boolean;
+}
+
+export interface StreakOverviewDto {
+  currentStreak: number;
+  last7Days: CheckInDayDto[];
+}
+
 export type OfflineQueueEvent = WordReviewEvent | GrammarAttemptEvent;
 
 export interface WordReviewEvent {
