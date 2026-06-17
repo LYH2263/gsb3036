@@ -1,6 +1,28 @@
 import { Injectable } from '@nestjs/common';
 
+import type { CheckInDayDto, StreakOverviewDto } from '@lexigram/shared';
+
 import { PrismaService } from '../prisma/prisma.service';
+
+function getDateKeyInTimezone(date: Date, timeZone: string): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  });
+  return formatter.format(date);
+}
+
+function addDaysToDateKey(dateKey: string, days: number): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + days);
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 @Injectable()
 export class StatsService {
@@ -96,6 +118,66 @@ export class StatsService {
       grammarCorrectRate,
       streakDays,
       achievements
+    };
+  }
+
+  async getStreakOverview(userId: string, timeZone: string): Promise<StreakOverviewDto> {
+    const now = new Date();
+    const todayKey = getDateKeyInTimezone(now, timeZone);
+
+    const last7Days: CheckInDayDto[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const dateKey = addDaysToDateKey(todayKey, -i);
+      last7Days.push({ date: dateKey, checkedIn: false });
+    }
+
+    const rangeStartKey = addDaysToDateKey(todayKey, -45);
+    const rangeStart = new Date(`${rangeStartKey}T00:00:00Z`);
+
+    const checkInSet = new Set<string>();
+
+    const [reviewEvents, grammarAttempts] = await Promise.all([
+      this.prisma.userWordReviewEvent.findMany({
+        where: {
+          userId,
+          reviewedAt: { gte: rangeStart }
+        },
+        select: { reviewedAt: true }
+      }),
+      this.prisma.grammarAttempt.findMany({
+        where: {
+          userId,
+          createdAt: { gte: rangeStart }
+        },
+        select: { createdAt: true }
+      })
+    ]);
+
+    reviewEvents.forEach((item) => {
+      const key = getDateKeyInTimezone(item.reviewedAt, timeZone);
+      checkInSet.add(key);
+    });
+
+    grammarAttempts.forEach((item) => {
+      const key = getDateKeyInTimezone(item.createdAt, timeZone);
+      checkInSet.add(key);
+    });
+
+    last7Days.forEach((day) => {
+      day.checkedIn = checkInSet.has(day.date);
+    });
+
+    let currentStreak = 0;
+    let cursorKey = todayKey;
+
+    while (checkInSet.has(cursorKey)) {
+      currentStreak += 1;
+      cursorKey = addDaysToDateKey(cursorKey, -1);
+    }
+
+    return {
+      currentStreak,
+      last7Days
     };
   }
 
